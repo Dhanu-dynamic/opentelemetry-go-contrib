@@ -44,6 +44,11 @@ const (
 	maxTraceMessageLength = 1024
 
 	maxRequestBodySize = 1 << 20 // 1MB
+
+	// contentSecurityPolicy forbids script on the tracez page. The templates
+	// carry no script and load nothing from another origin, so only the
+	// inline style attributes they use need to be allowed.
+	contentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"
 )
 
 type summaryTableData struct {
@@ -81,6 +86,7 @@ func NewTracezHandler(sp *SpanProcessor) http.Handler {
 // ServeHTTP implements the http.Handler and is capable of serving "tracez" HTTP requests.
 func (th *tracezHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Security-Policy", contentSecurityPolicy)
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodySize)
 	if err := r.ParseForm(); err != nil {

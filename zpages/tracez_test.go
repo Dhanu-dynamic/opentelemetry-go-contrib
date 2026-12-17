@@ -635,3 +635,21 @@ func TestSpanRows_DoesNotMutateSpan(t *testing.T) {
 	assert.Equal(t, eventsBefore, roSpan.Events(), "span.Events() was mutated in-place")
 	assert.Equal(t, eventAttrsBefore, roSpan.Events()[0].Attributes, "event.Attributes was mutated in-place")
 }
+
+func TestTracezHandler_NoThirdPartySubresources(t *testing.T) {
+	sp := NewSpanProcessor()
+	defer func() {
+		require.NoError(t, sp.Shutdown(t.Context()))
+	}()
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/tracez", http.NoBody)
+	rec := httptest.NewRecorder()
+	NewTracezHandler(sp).ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, contentSecurityPolicy, rec.Header().Get("Content-Security-Policy"))
+
+	body := rec.Body.String()
+	assert.NotContains(t, body, "http://")
+	assert.NotContains(t, body, "https://")
+}
