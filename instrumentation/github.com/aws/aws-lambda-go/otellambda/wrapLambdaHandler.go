@@ -116,25 +116,20 @@ func InstrumentHandler(handlerFunc any, options ...Option) any {
 	}
 
 	// customer either takes both context and payload or just payload
-	return func(ctx context.Context, payload any) (any, error) {
+	return func(ctx context.Context, payload json.RawMessage) (any, error) {
 		event := reflect.New(handlerType.In(handlerType.NumIn() - 1))
 
-		// lambda SDK normally unmarshalls to customer event type, however
-		// with the wrapper the SDK unmarshalls to map[string]any
-		// due to our use of reflection. Therefore we must convert this map
-		// to customer's desired event, we do so by simply re-marshaling then
-		// unmarshalling to the desired event type. The remarshalledPayload
-		// will also be used by users using custom propagators
-		remarshalledPayload, err := json.Marshal(payload)
-		if err != nil {
+		// Taking json.RawMessage keeps the lambda SDK from decoding the event
+		// into map[string]any on our behalf, which it would otherwise do
+		// because the wrapper hides the customer event type behind reflection.
+		// Decoding the payload as received preserves values that a float64
+		// round trip would change, such as integers beyond 53 bits, and lets
+		// custom propagators and attribute functions see the original bytes.
+		if err := json.Unmarshal(payload, event.Interface()); err != nil {
 			return nil, err
 		}
 
-		if err := json.Unmarshal(remarshalledPayload, event.Interface()); err != nil {
-			return nil, err
-		}
-
-		return whf.wrapperInternals(ctx, handlerFunc, remarshalledPayload, event.Elem(), takesContext)
+		return whf.wrapperInternals(ctx, handlerFunc, payload, event.Elem(), takesContext)
 	}
 }
 

@@ -10,12 +10,14 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/aws/aws-lambda-go/lambda"
 	"github.com/aws/aws-lambda-go/lambda/messages"
 	"github.com/aws/aws-lambda-go/lambdacontext"
 	"github.com/stretchr/testify/assert"
+	"go.opentelemetry.io/otel/propagation"
 )
 
 var (
@@ -223,7 +225,10 @@ func TestHandlerInvokes(t *testing.T) {
 			var args []reflect.Value
 			args = append(args, reflect.ValueOf(mockContext))
 			if handlerType.NumIn() > 1 {
-				args = append(args, reflect.ValueOf(testCase.input))
+				// The lambda SDK hands the wrapped handler the raw event.
+				inputPayload, err := json.Marshal(testCase.input)
+				assert.NoError(t, err)
+				args = append(args, reflect.ValueOf(json.RawMessage(inputPayload)))
 			}
 			response := handler.Call(args)
 			assert.Len(t, response, 2)
@@ -262,7 +267,7 @@ func BenchmarkInstrumentHandler(b *testing.B) {
 	wrapped := InstrumentHandler(customerHandler)
 	wrappedCallable := reflect.ValueOf(wrapped)
 	ctx := reflect.ValueOf(mockContext)
-	payload := reflect.ValueOf(0)
+	payload := reflect.ValueOf(json.RawMessage("0"))
 	args := []reflect.Value{ctx, payload}
 
 	b.ResetTimer()
@@ -280,4 +285,34 @@ func BenchmarkWrapHandler(b *testing.B) {
 	for range b.N {
 		_, _ = wrapped.Invoke(mockContext, []byte{0})
 	}
+}
+
+func TestInstrumentHandlerPayloadFidelity(t *testing.T) {
+	setEnvVars()
+
+	type event struct {
+		ID int64 `json:"id"`
+	}
+
+	payload := []byte(`{"id":9007199254740993}`)
+
+	var (
+		got     event
+		carrier []byte
+	)
+	handler := lambda.NewHandler(InstrumentHandler(
+		func(_ context.Context, e event) error {
+			got = e
+			return nil
+		},
+		WithEventToCarrier(func(eventJSON []byte) propagation.TextMapCarrier {
+			carrier = slices.Clone(eventJSON)
+			return propagation.HeaderCarrier{}
+		}),
+	))
+
+	_, err := handler.Invoke(mockContext, payload)
+	assert.NoError(t, err)
+	assert.Equal(t, int64(9007199254740993), got.ID)
+	assert.Equal(t, string(payload), string(carrier))
 }
