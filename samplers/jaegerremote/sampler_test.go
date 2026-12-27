@@ -694,3 +694,39 @@ func TestPerOperationSamplerNilStrategies(t *testing.T) {
 		})
 	}
 }
+
+func TestPerOperationSamplerMaxOperationsFromStrategies(t *testing.T) {
+	const maxOperations = 2
+
+	strategiesFor := func(ops ...string) *jaeger_api_v2.PerOperationSamplingStrategies {
+		s := &jaeger_api_v2.PerOperationSamplingStrategies{
+			DefaultSamplingProbability:       testDefaultSamplingProbability,
+			DefaultLowerBoundTracesPerSecond: 2.0,
+		}
+		for _, op := range ops {
+			s.PerOperationStrategies = append(s.PerOperationStrategies, &jaeger_api_v2.OperationSamplingStrategy{
+				Operation:             op,
+				ProbabilisticSampling: &jaeger_api_v2.ProbabilisticSamplingStrategy{SamplingRate: 0.1},
+			})
+		}
+		return s
+	}
+
+	sampler := newPerOperationSampler(perOperationSamplerParams{
+		MaxOperations: maxOperations,
+		Strategies:    strategiesFor("op1", "op2", "op3", "op4", "op5"),
+	}, false, false)
+	require.Len(t, sampler.samplers, maxOperations)
+	assert.Contains(t, sampler.samplers, "op1")
+	assert.NotContains(t, sampler.samplers, "op5")
+
+	sampler.update(strategiesFor("op6", "op7", "op8", "op9"))
+	require.Len(t, sampler.samplers, maxOperations)
+	assert.Contains(t, sampler.samplers, "op6")
+	assert.NotContains(t, sampler.samplers, "op9")
+
+	// A repeated operation updates the entry it already has rather than
+	// consuming another slot.
+	sampler.update(strategiesFor("op6", "op6", "op7"))
+	assert.Len(t, sampler.samplers, maxOperations)
+}

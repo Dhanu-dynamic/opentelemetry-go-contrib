@@ -298,6 +298,11 @@ func newPerOperationSampler(params perOperationSamplerParams, attributesDisabled
 		if strategy == nil || strategy.ProbabilisticSampling == nil {
 			continue
 		}
+		// Store only up to maxOperations of unique ops, as
+		// getSamplerForOperation does for locally seen operations.
+		if _, ok := samplers[strategy.Operation]; !ok && len(samplers) >= params.MaxOperations {
+			continue
+		}
 		sampler := newGuaranteedThroughputProbabilisticSampler(
 			params.Strategies.DefaultLowerBoundTracesPerSecond,
 			strategy.ProbabilisticSampling.SamplingRate,
@@ -363,6 +368,11 @@ func (s *perOperationSampler) update(strategies *jaeger_api_v2.PerOperationSampl
 			continue
 		}
 		operation := strategy.Operation
+		// Store only up to maxOperations of unique ops, as
+		// getSamplerForOperation does for locally seen operations.
+		if _, ok := newSamplers[operation]; !ok && len(newSamplers) >= s.maxOperations {
+			continue
+		}
 		samplingRate := strategy.ProbabilisticSampling.SamplingRate
 		lowerBound := strategies.DefaultLowerBoundTracesPerSecond
 		if sampler, ok := s.samplers[operation]; ok {
