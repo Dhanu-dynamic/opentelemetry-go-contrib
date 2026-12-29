@@ -46,6 +46,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Do not send task metadata requests through the `HTTP_PROXY`/`HTTPS_PROXY` proxy in `go.opentelemetry.io/contrib/detectors/aws/ecs`. (#10308)
 - Report the response body as text, not as a list of characters, in the error returned when the remote sampling server answers with an error status in `go.opentelemetry.io/contrib/samplers/jaegerremote`. (#10529)
 - Match `*` and `?` wildcards in `IncludeExclude` attribute filters, and let exclusions win over inclusions instead of returning an error for an entry listed in both, in `go.opentelemetry.io/contrib/otelconf`, `go.opentelemetry.io/contrib/otelconf/x`, `go.opentelemetry.io/contrib/otelconf/v0.2.0` and `go.opentelemetry.io/contrib/otelconf/v0.3.0`. (#10538)
+- Skip EC2 instance tag keys that are not a single path segment in `go.opentelemetry.io/contrib/detectors/aws/ec2/v2`, instead of joining them into the instance metadata service request path, where they would read a metadata document outside `tags/instance`.
 
 ### Removed
 

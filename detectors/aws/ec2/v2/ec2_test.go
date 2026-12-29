@@ -522,6 +522,19 @@ func TestDetectIMDSTags(t *testing.T) {
 			),
 		},
 		{
+			name: "tag key escaping the tag path",
+			opts: []Option{WithIMDSTags(regexp.MustCompile(".*"))},
+			metadata: map[string]metadataResponse{
+				// The first two keys match the pattern but are not a single
+				// path segment, and must not be requested: the IMDS client
+				// cleans the request path, so they would read another
+				// metadata document instead of a tag.
+				"tags/instance":      {value: "../../iam/security-credentials/Name\n..\nName"},
+				"tags/instance/Name": {value: "web-1"},
+			},
+			expectedAttrs: append(slices.Clone(baseAttrs), attribute.String("ec2.tag.Name", "web-1")),
+		},
+		{
 			name: "tags not enabled in instance metadata",
 			opts: []Option{WithIMDSTags(regexp.MustCompile(".*"))},
 			metadata: map[string]metadataResponse{

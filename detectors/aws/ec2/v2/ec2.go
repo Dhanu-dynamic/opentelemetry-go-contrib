@@ -100,6 +100,8 @@ func WithMaxBackoff(backoff time.Duration) Option {
 // instance metadata service, which requires access to tags in instance
 // metadata to be enabled for the instance. If it is not enabled, no tag
 // attributes are added. Tags are not read if no patterns are provided.
+// A tag key that is not a single path segment, such as one holding "/", is
+// skipped because it cannot address a tag in instance metadata.
 func WithIMDSTags(patterns ...*regexp.Regexp) Option {
 	return optionFunc(func(c *config) {
 		c.tagPatterns = patterns
@@ -240,13 +242,22 @@ func (m *metadata) addTags(ctx context.Context, patterns []*regexp.Regexp) {
 	}
 	for key := range strings.SplitSeq(keys, "\n") {
 		key = strings.TrimSpace(key)
-		if key == "" || !slices.ContainsFunc(patterns, func(re *regexp.Regexp) bool {
+		if key == "" || !tagPathSegment(key) || !slices.ContainsFunc(patterns, func(re *regexp.Regexp) bool {
 			return re != nil && re.MatchString(key)
 		}) {
 			continue
 		}
 		m.add(ctx, attribute.Key("ec2.tag."+key), "tags/instance/"+key)
 	}
+}
+
+// tagPathSegment reports whether key addresses a document below
+// tags/instance rather than somewhere else in the metadata tree. EC2 allows
+// "/" and "." in a tag key, and the IMDS client cleans the request path
+// before sending it, so a key such as "../../iam/security-credentials/Name"
+// would read the instance role credentials instead of a tag.
+func tagPathSegment(key string) bool {
+	return key != "." && key != ".." && !strings.Contains(key, "/")
 }
 
 func (m *metadata) get(ctx context.Context, n string) (string, bool) {
